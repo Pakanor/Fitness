@@ -15,6 +15,8 @@ namespace ExerciseAPI.Interfaces
 
         Task<WorkoutSession> CreateFromTemplate(int userId, int templateId, DateTime date);
 
+        Task<WorkoutSession> AddExercisesToDate(int userId, DateTime date, List<int> exerciseIds);
+
         Task<WorkoutSession> Start(int userId, int sessionId);
 
         Task<WorkoutSession> Finish(int userId, int sessionId);

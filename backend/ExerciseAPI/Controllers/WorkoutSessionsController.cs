@@ -55,6 +55,35 @@ namespace ExerciseAPI.Controllers
             return Ok(response);
         }
 
+        [HttpPost("exercises")]
+        public async Task<IActionResult> AddExercisesToDate([FromBody] AddWorkoutExercisesDto dto)
+        {
+            var currentUser = _currentUserAccessor.Get();
+            if (!currentUser.IsAuthenticated)
+                return Unauthorized();
+
+            if (dto.Date == default)
+                return BadRequest("Data treningu jest wymagana.");
+
+            try
+            {
+                var session = await _sessionService.AddExercisesToDate(
+                    currentUser.Id,
+                    dto.Date,
+                    dto.ExerciseIds);
+                var response = await MapToResponseAsync(session);
+                return Ok(response);
+            }
+            catch (SessionNotFoundException ex)
+            {
+                return NotFound(ex.Message);
+            }
+            catch (SessionStateException ex)
+            {
+                return Conflict(ex.Message);
+            }
+        }
+
         [HttpGet("active")]
         public async Task<IActionResult> GetActiveSession()
         {
@@ -112,8 +141,12 @@ namespace ExerciseAPI.Controllers
 
             try
             {
+                var existingSession = await _sessionService.GetSessionByDate(currentUser.Id, dto.Date);
                 var session = await _sessionService.CreateFromTemplate(currentUser.Id, templateId, dto.Date);
                 var response = await MapToResponseAsync(session);
+                if (existingSession != null)
+                    return Ok(response);
+
                 return CreatedAtAction(nameof(GetSession), new { id = session.Id }, response);
             }
             catch (SessionNotFoundException ex)

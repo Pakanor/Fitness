@@ -83,47 +83,93 @@ namespace ExerciseAPI.Services
             if (!template.TemplateExercises.Any())
                 throw new SessionStateException("Szablon nie zawiera żadnych ćwiczeń.");
 
-            var existingSession = await _context.WorkoutSessions
+            return await AddExercisesToDate(
+                userId,
+                target,
+                template.TemplateExercises.OrderBy(te => te.Order).Select(te => te.ExerciseId).ToList(),
+                template.Id,
+                WorkoutStartMode.FromTemplate);
+        }
+
+        public Task<WorkoutSession> AddExercisesToDate(int userId, DateTime date, List<int> exerciseIds)
+        {
+            return AddExercisesToDate(userId, date, exerciseIds, null, WorkoutStartMode.Manual);
+        }
+
+        private async Task<WorkoutSession> AddExercisesToDate(
+            int userId,
+            DateTime date,
+            List<int> exerciseIds,
+            int? templateId,
+            WorkoutStartMode startMode)
+        {
+            if (date == default)
+                throw new SessionStateException("Data treningu jest wymagana.");
+
+            if (exerciseIds.Count == 0)
+                throw new SessionStateException("Dodaj co najmniej jedno ćwiczenie.");
+
+            var existingExerciseIds = await _context.Exercises
+                .Where(e => exerciseIds.Contains(e.Id))
+                .Select(e => e.Id)
+                .Distinct()
+                .ToListAsync();
+            if (exerciseIds.Except(existingExerciseIds).Any())
+                throw new SessionNotFoundException("Niepoprawne ćwiczenie.");
+
+            var target = DateTime.SpecifyKind(date.Date, DateTimeKind.Utc);
+            var session = await _context.WorkoutSessions
                 .Include(s => s.Exercises)
+                    .ThenInclude(e => e.Sets)
                 .FirstOrDefaultAsync(s => s.UserId == userId && s.Date == target);
 
-            if (existingSession?.Exercises.Any() == true)
-                throw new SessionStateException("Na ten dzień istnieje już zaplanowany trening.");
-
             var now = DateTime.UtcNow;
-            var session = existingSession ?? new WorkoutSession
+            if (session?.Status == WorkoutStatus.Completed)
             {
-                UserId = userId,
-                Date = target,
-                CreatedAt = now
-            };
+                session.Status = WorkoutStatus.InProgress;
+                session.CompletedAt = null;
+                session.UpdatedAt = now;
+                session.TotalVolume = CalculateVolume(session);
 
-            session.Status = WorkoutStatus.Planned;
-            session.TemplateId = templateId;
-            session.StartMode = WorkoutStartMode.FromTemplate;
-            session.TotalVolume = WorkoutSession.EmptyVolume;
-            session.UpdatedAt = now;
+                foreach (var existingExercise in session.Exercises)
+                    existingExercise.Status = WorkoutStatus.InProgress;
+            }
 
-            var exercises = template.TemplateExercises
-                .OrderBy(te => te.Order)
-                .Select(te => new UserExercise
+            if (session == null)
+            {
+                session = new WorkoutSession
                 {
                     UserId = userId,
-                    ExerciseId = te.ExerciseId,
                     Date = target,
-                    Session = session,
+                    Status = WorkoutStatus.Planned,
                     TemplateId = templateId,
-                    StartMode = WorkoutStartMode.FromTemplate,
-                    Status = WorkoutStatus.Planned
-                })
-                .ToList();
-
-            session.Exercises = exercises;
-
-            if (existingSession == null)
+                    StartMode = startMode,
+                    TotalVolume = WorkoutSession.EmptyVolume,
+                    CreatedAt = now
+                };
                 _context.WorkoutSessions.Add(session);
-            await _context.SaveChangesAsync();
+            }
+            else if (templateId.HasValue && !session.TemplateId.HasValue)
+            {
+                session.TemplateId = templateId;
+            }
 
+            session.UpdatedAt = now;
+            foreach (var exerciseId in exerciseIds)
+            {
+                session.Exercises.Add(new UserExercise
+                {
+                    UserId = userId,
+                    ExerciseId = exerciseId,
+                    Date = target,
+                    TemplateId = templateId,
+                    StartMode = startMode,
+                    Status = session.Status,
+                    Session = session
+                });
+            }
+
+            await _context.SaveChangesAsync();
             return session;
         }
 
@@ -158,6 +204,9 @@ namespace ExerciseAPI.Services
 
             if (session.Status != WorkoutStatus.InProgress)
                 throw new SessionStateException("Trening można zakończyć dopiero po jego rozpoczęciu.");
+
+            if (session.Exercises.Any(e => !HasCompleteSets(e)))
+                throw new SessionStateException("Uzupełnij serie dla każdego ćwiczenia przed zakończeniem treningu.");
 
             var now = DateTime.UtcNow;
             session.Status = WorkoutStatus.Completed;
@@ -215,6 +264,15 @@ namespace ExerciseAPI.Services
                 throw new SessionStateException("Najpierw rozpocznij trening, aby zapisywać serie.");
 
             ValidateSets(dto);
+
+            var now = DateTime.UtcNow;
+            if (session.Status == WorkoutStatus.Planned)
+            {
+                session.Status = WorkoutStatus.InProgress;
+                session.StartedAt = now;
+                foreach (var existingExercise in session.Exercises)
+                    existingExercise.Status = WorkoutStatus.InProgress;
+            }
 
             UserExercise entry;
 
@@ -298,6 +356,7 @@ namespace ExerciseAPI.Services
                     .Where(s => s.UserExerciseId == entry.Id)
                     .ToListAsync();
                 _context.WorkoutSets.RemoveRange(existingSets);
+                entry.Sets.Clear();
             }
 
             if (entry.Sets == null)
@@ -316,7 +375,6 @@ namespace ExerciseAPI.Services
                     DurationSeconds = setDto.DurationSeconds
                 };
                 _context.WorkoutSets.Add(workoutSet);
-                entry.Sets.Add(workoutSet);
             }
 
             if (dto.SupersetGroupId.HasValue)
@@ -324,7 +382,18 @@ namespace ExerciseAPI.Services
                 entry.SupersetGroupId = dto.SupersetGroupId;
             }
 
-            session.UpdatedAt = DateTime.UtcNow;
+            session.UpdatedAt = now;
+
+            await _context.SaveChangesAsync();
+
+            session.TotalVolume = CalculateVolume(session);
+            if (session.Exercises.Count > 0 && session.Exercises.All(HasCompleteSets))
+            {
+                session.Status = WorkoutStatus.Completed;
+                session.CompletedAt = now;
+                foreach (var completedExercise in session.Exercises)
+                    completedExercise.Status = WorkoutStatus.Completed;
+            }
 
             await _context.SaveChangesAsync();
 
@@ -380,6 +449,9 @@ namespace ExerciseAPI.Services
                     .Sum(s => s.Weight * s.Reps)
             );
         }
+
+        private static bool HasCompleteSets(UserExercise exercise) =>
+            exercise.Sets.Count > 0 && exercise.Sets.All(set => set.Reps > 0);
 
         private async Task<WorkoutSession> GetOwnedSession(int userId, int sessionId)
         {

@@ -8,6 +8,7 @@ interface AITrainerDrawerProps {
   onSave?: (matches: ExerciseMatch[], day: Date, sessionId?: number) => void
   initialDay?: Date
   initialSessionId?: number
+  lockDay?: boolean
 }
 
 export default function AITrainerDrawer({
@@ -16,6 +17,7 @@ export default function AITrainerDrawer({
   onSave,
   initialDay,
   initialSessionId,
+  lockDay = false,
 }: AITrainerDrawerProps) {
   const [state, setState] = useState<AITrainerState>({
     inputText: '',
@@ -170,27 +172,34 @@ export default function AITrainerDrawer({
                 </details>
               )}
 
-              <div className="flex gap-2 pt-4 border-t border-rule">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="date"
-                    value={state.selectedDay?.toISOString().split('T')[0] ?? ''}
-                    onChange={(e) => setState((prev) => ({ ...prev, selectedDay: e.target.value ? new Date(e.target.value) : undefined }))}
-                    className="rounded-inner border border-rule bg-surface px-2 py-1 text-sm"
-                  />
-                  Dzień
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="number"
-                    placeholder="Session ID"
-                    value={state.selectedSessionId ?? ''}
-                    onChange={(e) => setState((prev) => ({ ...prev, selectedSessionId: e.target.value ? Number(e.target.value) : undefined }))}
-                    className="rounded-inner border border-rule bg-surface px-2 py-1 text-sm w-24"
-                  />
-                  Sesja (opcjonalnie)
-                </label>
-              </div>
+              {!lockDay && (
+                <div className="flex gap-2 pt-4 border-t border-rule">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="date"
+                      value={state.selectedDay?.toISOString().split('T')[0] ?? ''}
+                      onChange={(e) => setState((prev) => ({ ...prev, selectedDay: e.target.value ? new Date(e.target.value) : undefined }))}
+                      className="rounded-inner border border-rule bg-surface px-2 py-1 text-sm"
+                    />
+                    Dzień
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="number"
+                      placeholder="Session ID"
+                      value={state.selectedSessionId ?? ''}
+                      onChange={(e) => setState((prev) => ({ ...prev, selectedSessionId: e.target.value ? Number(e.target.value) : undefined }))}
+                      className="w-24 rounded-inner border border-rule bg-surface px-2 py-1 text-sm"
+                    />
+                    Sesja (opcjonalnie)
+                  </label>
+                </div>
+              )}
+              {lockDay && state.selectedDay && (
+                <p className="border-t border-rule pt-3 text-sm text-ink-dim">
+                  Ćwiczenia zostaną dodane do dnia {state.selectedDay.toLocaleDateString('pl-PL')}.
+                </p>
+              )}
 
               <button
                 type="button"

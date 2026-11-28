@@ -26,7 +26,6 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/trening" element={<PlansPage />} />
             <Route path="/trening/szablony" element={<TemplateList />} />
-            <Route path="/trening/szablony/nowy" element={<TemplateEditor />} />
             <Route path="/trening/szablony/:id" element={<TemplateEditor />} />
             <Route path="/trening/sesja/:id" element={<SessionPage />} />
             <Route path="/analiza" element={<AnalysisPage />} />

@@ -25,6 +25,16 @@ export async function getActiveWorkout(signal?: AbortSignal): Promise<WorkoutSes
   return res.data
 }
 
+export async function addExercisesToDate(
+  date: string,
+  exerciseIds: number[],
+): Promise<WorkoutSessionResponseDto> {
+  const res = await api.post<WorkoutSessionResponseDto>('/api/workouts/exercises', {
+    body: { date, exerciseIds },
+  })
+  return res.data
+}
+
 export async function getIncompleteWorkouts(signal?: AbortSignal): Promise<IncompleteSessionDto[]> {
   const res = await api.get<IncompleteSessionDto[]>('/api/workouts/incomplete', { signal })
   return res.data
@@ -63,6 +73,10 @@ export async function updateSet(setId: number, dto: LogSingleSetDto): Promise<Wo
 export async function deleteSet(setId: number): Promise<WorkoutSessionResponseDto> {
   const res = await api.delete<WorkoutSessionResponseDto>(`/api/workouts/sets/${setId}`)
   return res.data
+}
+
+export async function deleteWorkoutExercise(userExerciseId: number): Promise<void> {
+  await api.delete<void>(`/api/ExerciseDb/userexercise/${userExerciseId}`)
 }
 
 export async function getWorkoutStatus(date: string, signal?: AbortSignal): Promise<{ status: string }> {

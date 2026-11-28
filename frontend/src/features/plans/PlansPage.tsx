@@ -13,6 +13,7 @@ export default function PlansPage() {
   const [status, setStatus] = useState<SessionStatus>('none')
   const [error, setError] = useState<string | null>(null)
   const [startingTemplateId, setStartingTemplateId] = useState<number | null>(null)
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false)
   const today = new Date().toISOString().split('T')[0]
 
   useEffect(() => {
@@ -91,6 +92,52 @@ export default function PlansPage() {
       {error && (
         <div className="rounded-inner bg-red-100 border border-red-300 px-3 py-2 text-sm text-red-800" role="alert">
           {error}
+        </div>
+      )}
+
+      <div className="flex gap-2 flex-wrap mb-4">
+        <button
+          onClick={() => (active ? navigate(`/trening/sesja/${active.id}`) : setError('Najpierw rozpocznij trening'))}
+          disabled={!active}
+          className="rounded-inner bg-muscle-secondary px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        >
+          AI Trainer
+        </button>
+        <button
+          onClick={() => (active ? navigate(`/trening/sesja/${active.id}`) : setError('Najpierw rozpocznij trening'))}
+          disabled={!active}
+          className="rounded-inner bg-muscle-secondary px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        >
+          Ręcznie
+        </button>
+        <button
+          onClick={() => setTemplatePickerOpen(!templatePickerOpen)}
+          className="rounded-inner bg-muscle-secondary px-3 py-1.5 text-sm font-medium"
+        >
+          Z szablonu
+        </button>
+        <Link to="/trening/szablony/nowy" className="rounded-inner bg-muscle-secondary px-3 py-1.5 text-sm font-medium">
+          Dodaj szablon
+        </Link>
+      </div>
+
+      {templatePickerOpen && templates.length > 0 && (
+        <div className="card p-3 mb-4">
+          <p className="text-sm text-ink-dim mb-2">Wybierz szablon do rozpoczęcia</p>
+          <ul className="space-y-1">
+            {templates.map(t => (
+              <li key={t.id} className="flex items-center justify-between">
+                <span className="text-sm">{t.name} ({t.exerciseCount} ćwiczeń)</span>
+                <button
+                  onClick={() => handleStartTemplate(t.id)}
+                  disabled={startingTemplateId === t.id}
+                  className="rounded-inner bg-primary px-2 py-1 text-xs text-primary-ink shadow-active disabled:opacity-60"
+                >
+                  {startingTemplateId === t.id ? 'Trwa...' : 'Start'}
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

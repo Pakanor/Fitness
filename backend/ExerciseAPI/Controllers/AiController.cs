@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
+using System.Security.Claims;
 
 namespace ExerciseAPI.Controllers
 {
@@ -69,7 +70,10 @@ namespace ExerciseAPI.Controllers
                 return -1;
             }
 
-            var claim = user.FindFirst("sub") ?? user.FindFirst("userId") ?? user.FindFirst("id");
+            var claim = user.FindFirst(ClaimTypes.NameIdentifier)
+                ?? user.FindFirst("sub")
+                ?? user.FindFirst("userId")
+                ?? user.FindFirst("id");
             if (claim != null && int.TryParse(claim.Value, out var claimUserId))
             {
                 return claimUserId;
